@@ -1,0 +1,505 @@
+local CoreGui = game:GetService("CoreGui")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+-- Настройки
+local SETTINGS = {
+    DASH = {
+        POWER = 50,
+        DURATION = 0.5
+    },
+    SHAKE = {
+        SPEED_MULTIPLIER = 1.5,
+        DURATION = 2
+    },
+    FLY = {
+        HEIGHT = 25,
+        DURATION = 2
+    },
+    FLY_BOOST = {
+        ASCEND_TIME = 3,
+        DESCEND_TIME = 1
+    },
+    JUMP = {
+        FORCE = 35,
+        DURATION = 0.8, -- Добавлено время подбрасывания
+        GRAVITY_REDUCTION = 0.5 -- Уменьшение гравитации во время подбрасывания
+    },
+    HYPER = {
+        POWER = 60
+    },
+    VISUALS = {
+        RAINBOW_ENABLED = true, -- Включена ли радужная подсветка
+        PLATFORM_VISIBLE = false -- Видимость платформ
+    }
+}
+
+-- Инициализация
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+
+-- Создаем GUI
+local gui = Instance.new("ScreenGui")
+gui.Name = "FoloryBoost"
+gui.Parent = CoreGui
+gui.ResetOnSpawn = false
+
+-- Функция для радужной обводки
+local rainbowConnections = {}
+local function applyRainbowStroke(object)
+    if not SETTINGS.VISUALS.RAINBOW_ENABLED then return end
+    
+    local stroke = Instance.new("UIStroke")
+    stroke.Thickness = 2
+    stroke.Parent = object
+    
+    local connection
+    connection = RunService.Heartbeat:Connect(function()
+        stroke.Color = Color3.fromHSV(tick()%5/5, 1, 1)
+    end)
+    
+    rainbowConnections[object] = connection
+end
+
+-- Функция для отключения радужной обводки
+local function disableRainbow()
+    SETTINGS.VISUALS.RAINBOW_ENABLED = false
+    for obj, conn in pairs(rainbowConnections) do
+        conn:Disconnect()
+        if obj:FindFirstChild("UIStroke") then
+            obj.UIStroke:Destroy()
+        end
+    end
+    rainbowConnections = {}
+end
+
+-- Функция для включения радужной обводки
+local function enableRainbow()
+    SETTINGS.VISUALS.RAINBOW_ENABLED = true
+    -- Применяем ко всем существующим элементам
+    for _, obj in pairs(gui:GetDescendants()) do
+        if obj:IsA("GuiObject") and (obj:IsA("TextButton") or obj:IsA("Frame")) then
+            applyRainbowStroke(obj)
+        end
+    end
+end
+
+-- Кнопка активации
+local icon = Instance.new("TextButton")
+icon.Name = "Icon"
+icon.Size = UDim2.new(0, 50, 0, 50)
+icon.Position = UDim2.new(0, 20, 0.5, -25)
+icon.BackgroundColor3 = Color3.new(0, 0, 0)
+icon.BackgroundTransparency = 0.4
+icon.Text = "FS"
+icon.TextColor3 = Color3.new(1, 1, 1)
+icon.Font = Enum.Font.GothamBold
+icon.TextSize = 14
+icon.ZIndex = 10
+icon.Parent = gui
+
+-- Стиль для кнопки
+local iconCorner = Instance.new("UICorner")
+iconCorner.CornerRadius = UDim.new(1, 0)
+iconCorner.Parent = icon
+applyRainbowStroke(icon)
+
+-- Основное меню
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 220, 0, 300)
+mainFrame.Position = UDim2.new(0.5, -110, 0.5, -150)
+mainFrame.BackgroundColor3 = Color3.new(0.1, 0.1, 0.1)
+mainFrame.BackgroundTransparency = 0.2
+mainFrame.Visible = false
+mainFrame.Parent = gui
+
+-- Стиль для меню
+local frameCorner = Instance.new("UICorner")
+frameCorner.CornerRadius = UDim.new(0.1, 0)
+frameCorner.Parent = mainFrame
+applyRainbowStroke(mainFrame)
+
+-- Заголовок с кнопкой настроек
+local titleFrame = Instance.new("Frame")
+titleFrame.Size = UDim2.new(1, 0, 0, 30)
+titleFrame.Position = UDim2.new(0, 0, 0, 5)
+titleFrame.BackgroundTransparency = 1
+titleFrame.Parent = mainFrame
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(0.8, 0, 1, 0)
+title.Position = UDim2.new(0.1, 0, 0, 0)
+title.Text = "FOLORY BOOST v11"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.GothamBold
+title.TextSize = 16
+title.Parent = titleFrame
+
+local settingsButton = Instance.new("TextButton")
+settingsButton.Size = UDim2.new(0, 30, 0, 30)
+settingsButton.Position = UDim2.new(0, 0, 0, 0)
+settingsButton.Text = "⚙"
+settingsButton.BackgroundTransparency = 1
+settingsButton.TextColor3 = Color3.new(1, 1, 1)
+settingsButton.Font = Enum.Font.GothamBold
+settingsButton.TextSize = 16
+settingsButton.Parent = titleFrame
+applyRainbowStroke(settingsButton)
+
+-- Меню настроек
+local settingsFrame = Instance.new("Frame")
+settingsFrame.Size = UDim2.new(1, 0, 1, 0)
+settingsFrame.Position = UDim2.new(0, 0, 0, 0)
+settingsFrame.BackgroundColor3 = Color3.new(0.1, 0.1, 0.1)
+settingsFrame.BackgroundTransparency = 0.2
+settingsFrame.Visible = false
+settingsFrame.Parent = mainFrame
+
+local settingsTitle = Instance.new("TextLabel")
+settingsTitle.Size = UDim2.new(1, 0, 0, 30)
+settingsTitle.Position = UDim2.new(0, 0, 0, 5)
+settingsTitle.Text = "НАСТРОЙКИ"
+settingsTitle.TextColor3 = Color3.new(1, 1, 1)
+settingsTitle.BackgroundTransparency = 1
+settingsTitle.Font = Enum.Font.GothamBold
+settingsTitle.TextSize = 16
+settingsTitle.Parent = settingsFrame
+
+-- Функция создания кнопок
+local function createButton(parent, yPos, text)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0.9, 0, 0, 35)
+    btn.Position = UDim2.new(0.05, 0, yPos, 0)
+    btn.Text = text
+    btn.BackgroundColor3 = Color3.new(0.15, 0.15, 0.15)
+    btn.BackgroundTransparency = 0.4
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 14
+    btn.Parent = parent
+    
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0.1, 0)
+    corner.Parent = btn
+    
+    applyRainbowStroke(btn)
+    
+    return btn
+end
+
+-- Создаем кнопки с отступами
+local buttons = {
+    jump = createButton(mainFrame, 0.12, "ПОДБРОС"),
+    dash = createButton(mainFrame, 0.22, "ДАШ"),
+    shake = createButton(mainFrame, 0.32, "УСКОРЕНИЕ"),
+    fly = createButton(mainFrame, 0.42, "ПОЛЕТ"),
+    flyBoost = createButton(mainFrame, 0.52, "ЛИФТ"),
+    hyper = createButton(mainFrame, 0.62, "ТОЛЧОК"),
+    fix = createButton(mainFrame, 0.78, "FIX"),
+    reset = createButton(mainFrame, 0.88, "RESET")
+}
+
+-- Кнопки настроек
+local settingsButtons = {
+    back = createButton(settingsFrame, 0.85, "НАЗАД"),
+    rainbowToggle = createButton(settingsFrame, 0.15, "РАДУГА: ВКЛ"),
+    platformVisibility = createButton(settingsFrame, 0.25, "ПЛАТФОРМЫ: НЕВИД")
+}
+
+-- Обновляем текст кнопок настроек
+settingsButtons.rainbowToggle.Text = "РАДУГА: " .. (SETTINGS.VISUALS.RAINBOW_ENABLED and "ВКЛ" or "ВЫКЛ")
+settingsButtons.platformVisibility.Text = "ПЛАТФОРМЫ: " .. (SETTINGS.VISUALS.PLATFORM_VISIBLE and "ВИД" or "НЕВИД")
+
+-- Система физических объектов
+local activeParts = {}
+local activeConnections = {}
+
+local function createPart(pos, size)
+    local part = Instance.new("Part")
+    part.Size = size or Vector3.new(4, 1, 4)
+    part.Anchored = true
+    part.CanCollide = true
+    part.CFrame = CFrame.new(pos)
+    
+    -- Настройка видимости в соответствии с настройками
+    if SETTINGS.VISUALS.PLATFORM_VISIBLE then
+        part.Transparency = 0.5
+        part.Material = Enum.Material.Neon
+        part.Color = Color3.new(0, 0.5, 1)
+    else
+        part.Transparency = 1
+    end
+    
+    part.Parent = workspace
+    table.insert(activeParts, part)
+    return part
+end
+
+local function clearAll()
+    for _, part in ipairs(activeParts) do
+        part:Destroy()
+    end
+    activeParts = {}
+
+    for _, conn in pairs(activeConnections) do
+        conn:Disconnect()
+    end
+    activeConnections = {}
+end
+
+-- 1. Улучшенный подброс
+buttons.jump.MouseButton1Click:Connect(function()
+    clearAll()
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+    
+    local root = character.HumanoidRootPart
+    local platform = createPart(root.Position - Vector3.new(0, 3, 0))
+    
+    -- Сохраняем оригинальную гравитацию
+    local originalGravity = workspace.Gravity
+    
+    -- Устанавливаем временную гравитацию
+    workspace.Gravity = originalGravity * SETTINGS.JUMP.GRAVITY_REDUCTION
+    
+    -- Толчок вверх
+    root.Velocity = Vector3.new(0, SETTINGS.JUMP.FORCE, 0)
+    
+    -- Восстанавливаем гравитацию через время
+    task.delay(SETTINGS.JUMP.DURATION, function()
+        workspace.Gravity = originalGravity
+        task.delay(0.5, clearAll)
+    end)
+end)
+
+-- 2. Даш вперед (оставлен без изменений)
+buttons.dash.MouseButton1Click:Connect(function()
+    clearAll()
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+    
+    local root = character.HumanoidRootPart
+    local look = root.CFrame.LookVector
+    local pushPart = createPart(root.Position + look * -2, Vector3.new(3, 5, 1))
+    
+    root.Velocity = Vector3.new(
+        look.X * SETTINGS.DASH.POWER,
+        0,
+        look.Z * SETTINGS.DASH.POWER
+    )
+    
+    task.delay(SETTINGS.DASH.DURATION, clearAll)
+end)
+
+-- 3. Ускорение (оставлено без изменений)
+buttons.shake.MouseButton1Click:Connect(function()
+    clearAll()
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+    
+    local root = character.HumanoidRootPart
+    local startTime = tick()
+    
+    activeConnections.shake = RunService.Heartbeat:Connect(function()
+        if not character or not root or tick() - startTime > SETTINGS.SHAKE.DURATION then
+            clearAll()
+            return
+        end
+        
+        local look = root.CFrame.LookVector
+        root.Velocity = Vector3.new(
+            look.X * humanoid.WalkSpeed * SETTINGS.SHAKE.SPEED_MULTIPLIER,
+            0,
+            look.Z * humanoid.WalkSpeed * SETTINGS.SHAKE.SPEED_MULTIPLIER
+        )
+    end)
+end)
+
+-- 4. Полет (оставлен без изменений)
+buttons.fly.MouseButton1Click:Connect(function()
+    clearAll()
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+    
+    local root = character.HumanoidRootPart
+    local startTime = tick()
+    
+    local platform = createPart(root.Position - Vector3.new(0, 3, 0))
+    
+    activeConnections.fly = RunService.Heartbeat:Connect(function()
+        if not character or not root or tick() - startTime > SETTINGS.FLY.DURATION then
+            clearAll()
+            return
+        end
+        
+        root.Velocity = Vector3.new(0, SETTINGS.FLY.HEIGHT, 0)
+    end)
+end)
+
+-- 5. Улучшенный лифт (платформа следует за игроком)
+buttons.flyBoost.MouseButton1Click:Connect(function()
+    clearAll()
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+    
+    local root = character.HumanoidRootPart
+    local platform = createPart(root.Position - Vector3.new(0, 3, 0), Vector3.new(6, 1, 6))
+    
+    -- Функция для движения платформы вверх/вниз
+    local function movePlatform(up)
+        local targetY = up and (platform.Position.Y + 10) or (platform.Position.Y - 10)
+        local tweenInfo = TweenInfo.new(up and 2 or 1, Enum.EasingStyle.Quad)
+        
+        local tween = TweenService:Create(
+            platform,
+            tweenInfo,
+            {Position = Vector3.new(platform.Position.X, targetY, platform.Position.Z)}
+        )
+        tween:Play()
+        
+        return tween.Completed
+    end
+    
+    -- Соединение для следования за игроком по X/Z
+    activeConnections.platformFollow = RunService.Heartbeat:Connect(function()
+        if not character or not root or not platform then
+            clearAll()
+            return
+        end
+        
+        -- Платформа следует за игроком по X/Z, но не по Y
+        platform.Position = Vector3.new(
+            root.Position.X,
+            platform.Position.Y,
+            root.Position.Z
+        )
+    end)
+    
+    -- Цикл подъем/опускание
+    task.spawn(function()
+        while platform and platform.Parent do
+            -- Подъем
+            movePlatform(true)
+            task.wait(2)
+            
+            -- Опускание
+            movePlatform(false)
+            task.wait(1)
+        end
+    end)
+end)
+
+-- 6. Гипер-толчок (оставлен без изменений)
+buttons.hyper.MouseButton1Click:Connect(function()
+    clearAll()
+    if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+    
+    local root = character.HumanoidRootPart
+    local look = root.CFrame.LookVector
+    local pushPart = createPart(root.Position + look * -2, Vector3.new(3, 5, 1))
+    
+    root.Velocity = look * SETTINGS.HYPER.POWER
+    task.delay(0.5, clearAll)
+end)
+
+-- 7. Fix (оставлен без изменений)
+buttons.fix.MouseButton1Click:Connect(function()
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/.../script.lua"))()
+end)
+
+-- 8. Reset (оставлен без изменений)
+buttons.reset.MouseButton1Click:Connect(function()
+    humanoid.Health = 0
+end)
+
+-- Настройки: переключение радужной обводки
+settingsButtons.rainbowToggle.MouseButton1Click:Connect(function()
+    SETTINGS.VISUALS.RAINBOW_ENABLED = not SETTINGS.VISUALS.RAINBOW_ENABLED
+    settingsButtons.rainbowToggle.Text = "РАДУГА: " .. (SETTINGS.VISUALS.RAINBOW_ENABLED and "ВКЛ" or "ВЫКЛ")
+    
+    if SETTINGS.VISUALS.RAINBOW_ENABLED then
+        enableRainbow()
+    else
+        disableRainbow()
+    end
+end)
+
+-- Настройки: видимость платформ
+settingsButtons.platformVisibility.MouseButton1Click:Connect(function()
+    SETTINGS.VISUALS.PLATFORM_VISIBLE = not SETTINGS.VISUALS.PLATFORM_VISIBLE
+    settingsButtons.platformVisibility.Text = "ПЛАТФОРМЫ: " .. (SETTINGS.VISUALS.PLATFORM_VISIBLE and "ВИД" or "НЕВИД")
+    
+    -- Обновляем видимость уже созданных платформ
+    for _, part in ipairs(activeParts) do
+        if SETTINGS.VISUALS.PLATFORM_VISIBLE then
+            part.Transparency = 0.5
+            part.Material = Enum.Material.Neon
+            part.Color = Color3.new(0, 0.5, 1)
+        else
+            part.Transparency = 1
+        end
+    end
+end)
+
+-- Настройки: кнопка назад
+settingsButtons.back.MouseButton1Click:Connect(function()
+    settingsFrame.Visible = false
+    mainFrame.Visible = true
+end)
+
+-- Переключение между основным меню и настройками
+settingsButton.MouseButton1Click:Connect(function()
+    mainFrame.Visible = false
+    settingsFrame.Visible = true
+end)
+
+-- Управление видимостью GUI
+icon.MouseButton1Click:Connect(function()
+    mainFrame.Visible = not mainFrame.Visible
+    settingsFrame.Visible = false
+end)
+
+-- Система перемещения GUI
+local function makeDraggable(frame, handle)
+    local dragging, dragInput, dragStart, startPos
+    
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    
+    handle.InputChanged:Connect(function(input)
+        if (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) and dragging then
+            dragInput = input
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + delta.X,
+                startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+-- Делаем элементы перемещаемыми
+makeDraggable(mainFrame, mainFrame)
+makeDraggable(settingsFrame, settingsFrame)
+makeDraggable(icon, icon)
+
+-- Автоматическое восстановление
+player.CharacterAdded:Connect(function(newChar)
+    character = newChar
+    humanoid = character:WaitForChild("Humanoid")
+end)
